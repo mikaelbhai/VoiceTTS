@@ -116,6 +116,46 @@ loaded_model_class_name: Optional[str] = None  # "ChatterboxTTS" or "ChatterboxT
 # Key: (resolved_path, file_mtime, exaggeration) — mtime invalidates if file changes.
 _conds_cache: dict = {}
 
+# --- MMS-TTS Urdu (lazy-loaded on first use) ---
+MMS_URDU_MODEL_ID = "facebook/mms-tts-urd-script_arabic"
+_mms_urdu_model = None
+_mms_urdu_tokenizer = None
+MMS_URDU_SR = 16_000
+
+
+def _ensure_mms_urdu_loaded() -> bool:
+    global _mms_urdu_model, _mms_urdu_tokenizer
+    if _mms_urdu_model is not None:
+        return True
+    try:
+        from transformers import VitsModel, AutoTokenizer
+        logger.info(f"Loading MMS-TTS Urdu model: {MMS_URDU_MODEL_ID}")
+        _mms_urdu_tokenizer = AutoTokenizer.from_pretrained(MMS_URDU_MODEL_ID)
+        _mms_urdu_model = VitsModel.from_pretrained(MMS_URDU_MODEL_ID)
+        target = model_device or "cpu"
+        _mms_urdu_model = _mms_urdu_model.to(target)
+        _mms_urdu_model.eval()
+        logger.info(f"MMS-TTS Urdu loaded on {target}, SR={MMS_URDU_SR}Hz")
+        return True
+    except Exception as e:
+        logger.error(f"Failed to load MMS-TTS Urdu model: {e}", exc_info=True)
+        return False
+
+
+def _synthesize_urdu(text: str) -> Tuple[Optional[torch.Tensor], Optional[int]]:
+    if not _ensure_mms_urdu_loaded():
+        return None, None
+    try:
+        inputs = _mms_urdu_tokenizer(text, return_tensors="pt")
+        target = model_device or "cpu"
+        inputs = {k: v.to(target) for k, v in inputs.items()}
+        with torch.no_grad():
+            wav = _mms_urdu_model(**inputs).waveform  # [1, samples]
+        return wav.squeeze(0).cpu(), MMS_URDU_SR
+    except Exception as e:
+        logger.error(f"MMS-TTS Urdu synthesis failed: {e}", exc_info=True)
+        return None, None
+
 
 def _conds_cache_key(path: str, exaggeration: float) -> tuple:
     try:
@@ -261,7 +301,9 @@ def get_model_info() -> dict:
         "multilingual_available_in_package": MULTILINGUAL_AVAILABLE,
         "supports_multilingual": loaded_model_type == "multilingual",
         "supported_languages": (
-            SUPPORTED_LANGUAGES if loaded_model_type == "multilingual" else {"en": "English"}
+            {**SUPPORTED_LANGUAGES, "ur": "Urdu (MMS)"}
+            if loaded_model_type == "multilingual"
+            else {"en": "English", "ur": "Urdu (MMS)"}
         ),
     }
 
@@ -451,6 +493,11 @@ def synthesize(
         or (None, None) if synthesis fails.
     """
     global chatterbox_model
+
+    if language == "ur":
+        if audio_prompt_path:
+            logger.warning("MMS-TTS Urdu does not support voice cloning; audio prompt ignored.")
+        return _synthesize_urdu(text)
 
     if not MODEL_LOADED or chatterbox_model is None:
         logger.error("TTS model is not loaded. Cannot synthesize audio.")

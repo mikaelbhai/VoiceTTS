@@ -1402,7 +1402,48 @@ a.btn.disabled {
     color: var(--color-text-muted);
     text-align: center;
     max-width: 20rem;
+    margin-bottom: var(--space-3);
+}
+
+.loading__metrics {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
     margin-bottom: var(--space-5);
+    padding: var(--space-2) var(--space-4);
+    background-color: var(--color-bg-subtle, rgba(0,0,0,0.05));
+    border-radius: var(--radius-md);
+    font-size: var(--text-xs);
+}
+
+.dark .loading__metrics {
+    background-color: rgba(255,255,255,0.06);
+}
+
+.loading__metric {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+}
+
+.loading__metric-label {
+    color: var(--color-text-muted);
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.loading__metric-value {
+    color: var(--color-text-primary);
+    font-weight: var(--font-medium);
+    font-size: var(--text-sm);
+}
+
+.loading__metric-sep {
+    color: var(--color-border-subtle);
+    font-size: var(--text-xs);
+    user-select: none;
 }
 
 /* ============================================

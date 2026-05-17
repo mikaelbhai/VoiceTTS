@@ -28,6 +28,12 @@ document.addEventListener('DOMContentLoaded', async function () {
     let hideGenerationWarning = false;
     let currentVoiceMode = 'predefined';
 
+    // Generation speed tracking for ETA estimation
+    let loadingTimerInterval = null;
+    let loadingStartTs = 0;
+    let loadingWordCount = 0;
+    let lastSecsPerWord = null; // rolling estimate updated after each successful generation
+
     const IS_LOCAL_FILE = window.location.protocol === 'file:';
     // If you always access the server via localhost
     const API_BASE_URL = IS_LOCAL_FILE ? 'http://localhost:8004' : '';
@@ -117,6 +123,9 @@ document.addEventListener('DOMContentLoaded', async function () {
     const loadingMessage = document.getElementById('loading-message');
     const loadingStatusText = document.getElementById('loading-status');
     const loadingCancelBtn = document.getElementById('loading-cancel-btn');
+    const loadingElapsed = document.getElementById('loading-elapsed');
+    const loadingEta = document.getElementById('loading-eta');
+    const loadingWordsEl = document.getElementById('loading-words');
     const chunkWarningModal = document.getElementById('chunk-warning-modal');
     const chunkWarningOkBtn = document.getElementById('chunk-warning-ok');
     const chunkWarningCancelBtn = document.getElementById('chunk-warning-cancel');
@@ -1081,7 +1090,17 @@ document.addEventListener('DOMContentLoaded', async function () {
 
     async function submitTTSRequest() {
         isGenerating = true;
-        showLoadingOverlay();
+        // Pre-unlock Web Audio API so WaveSurfer's AudioContext starts in 'running' state.
+        // Chrome suspends AudioContext created outside a user-gesture window (e.g. after a
+        // long-running fetch), so we warm it up here while still inside the click handler.
+        try {
+            const _tmpCtx = new (window.AudioContext || window.webkitAudioContext)();
+            await _tmpCtx.resume();
+            _tmpCtx.close();
+        } catch (_) {}
+        const rawText = textArea ? textArea.value.trim() : '';
+        const wordCount = rawText.length > 0 ? rawText.split(/\s+/).length : 0;
+        showLoadingOverlay(wordCount);
         const startTime = performance.now();
         const jsonData = getTTSFormData();
         try {
@@ -1097,6 +1116,15 @@ document.addEventListener('DOMContentLoaded', async function () {
             const audioBlob = await response.blob();
             const endTime = performance.now();
             const genTime = ((endTime - startTime) / 1000).toFixed(2);
+            // Update ETA model for next generation
+            if (wordCount > 0) {
+                const genSecs = (endTime - startTime) / 1000;
+                const spw = genSecs / wordCount; // secs per word
+                lastSecsPerWord = lastSecsPerWord ? (lastSecsPerWord * 0.4 + spw * 0.6) : spw; // weighted rolling avg
+                const wps = (wordCount / genSecs).toFixed(2);
+                if (loadingStatusText) loadingStatusText.textContent = `Done in ${genTime}s · ${wps} words/sec`;
+                if (loadingEta) loadingEta.textContent = '✓';
+            }
             const filenameFromServer = response.headers.get('Content-Disposition')?.split('filename=')[1]?.replace(/"/g, '') || 'generated_audio.wav';
             const resultDetails = {
                 outputUrl: URL.createObjectURL(audioBlob), filename: filenameFromServer, genTime: genTime,
@@ -1214,16 +1242,41 @@ document.addEventListener('DOMContentLoaded', async function () {
     if (loadingCancelBtn) loadingCancelBtn.addEventListener('click', () => {
         if (isGenerating) { isGenerating = false; hideLoadingOverlay(); showNotification("Generation UI cancelled by user.", "info"); }
     });
-    function showLoadingOverlay() {
+    function showLoadingOverlay(wordCount) {
         if (loadingOverlay && generateBtn && loadingCancelBtn) {
             loadingMessage.textContent = 'Generating audio...';
             loadingStatusText.textContent = 'Please wait. This may take some time.';
             loadingOverlay.style.display = 'flex';
             loadingOverlay.classList.remove('hidden', 'opacity-0'); loadingOverlay.dataset.state = 'open';
             generateBtn.disabled = true; loadingCancelBtn.disabled = false;
+
+            // Live timer + ETA
+            loadingStartTs = performance.now();
+            loadingWordCount = wordCount || 0;
+            if (loadingElapsed) loadingElapsed.textContent = '0s';
+            if (loadingWordsEl) loadingWordsEl.textContent = loadingWordCount > 0 ? String(loadingWordCount) : '--';
+            if (loadingEta) {
+                if (lastSecsPerWord && loadingWordCount > 0) {
+                    const estTotal = lastSecsPerWord * loadingWordCount;
+                    loadingEta.textContent = estTotal > 1 ? `~${Math.round(estTotal)}s` : '<1s';
+                } else {
+                    loadingEta.textContent = '--';
+                }
+            }
+            if (loadingTimerInterval) clearInterval(loadingTimerInterval);
+            loadingTimerInterval = setInterval(() => {
+                const elapsed = (performance.now() - loadingStartTs) / 1000;
+                if (loadingElapsed) loadingElapsed.textContent = `${Math.round(elapsed)}s`;
+                if (loadingEta && lastSecsPerWord && loadingWordCount > 0) {
+                    const estTotal = lastSecsPerWord * loadingWordCount;
+                    const remaining = estTotal - elapsed;
+                    loadingEta.textContent = remaining > 1 ? `~${Math.round(remaining)}s` : '<1s';
+                }
+            }, 500);
         }
     }
     function hideLoadingOverlay() {
+        if (loadingTimerInterval) { clearInterval(loadingTimerInterval); loadingTimerInterval = null; }
         if (loadingOverlay && generateBtn) {
             loadingOverlay.classList.add('opacity-0');
             setTimeout(() => {

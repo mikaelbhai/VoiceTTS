@@ -873,6 +873,7 @@ async def custom_tts_endpoint(
     Handles various voice modes (predefined, clone) and audio processing options.
     Returns audio as a stream (WAV or Opus).
     """
+    request_start = time.monotonic()
     perf_monitor = utils.PerformanceMonitor(
         enabled=config_manager.get_bool("server.enable_performance_monitor", False)
     )
@@ -1344,8 +1345,16 @@ async def custom_tts_endpoint(
     )
     headers = {"Content-Disposition": f'attachment; filename="{download_filename}"'}
 
+    audio_duration_s = len(final_audio_np) / engine_output_sample_rate if engine_output_sample_rate else 0
+    total_time_s = time.monotonic() - request_start
+    rtf = total_time_s / audio_duration_s if audio_duration_s > 0 else 0
+    size_kb = len(encoded_audio_bytes) / 1024
+    output_sr = final_output_sample_rate or engine_output_sample_rate
     logger.info(
-        f"Successfully generated audio: {download_filename}, {len(encoded_audio_bytes)} bytes, type {media_type}."
+        f"TTS complete | file={download_filename} | "
+        f"duration={audio_duration_s:.2f}s | chunks={len(text_chunks)} | "
+        f"size={size_kb:.1f}KB | sr={output_sr}Hz | "
+        f"gen_time={total_time_s:.2f}s | RTF={rtf:.2f}x"
     )
     logger.debug(perf_monitor.report())
 
@@ -1363,7 +1372,7 @@ async def custom_tts_endpoint(
                     status_code=500,
                     detail=f"Failed to save audio file to {output_file_path}",
                 )
-            logger.info(f"Audio saved to disk: {output_file_path}")
+            logger.info(f"Output saved to disk: {output_file_path}")
         except HTTPException:
             raise
         except Exception as e:

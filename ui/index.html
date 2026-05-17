@@ -504,6 +504,22 @@
             </svg>
             <p id="loading-message" class="loading__title">Generating audio...</p>
             <p id="loading-status" class="loading__status">Please wait.</p>
+            <div id="loading-metrics" class="loading__metrics">
+                <div class="loading__metric">
+                    <span class="loading__metric-label">Elapsed</span>
+                    <span id="loading-elapsed" class="loading__metric-value tabular-nums">0s</span>
+                </div>
+                <div class="loading__metric-sep">•</div>
+                <div class="loading__metric">
+                    <span class="loading__metric-label">Est. left</span>
+                    <span id="loading-eta" class="loading__metric-value tabular-nums">--</span>
+                </div>
+                <div class="loading__metric-sep">•</div>
+                <div class="loading__metric">
+                    <span class="loading__metric-label">Words</span>
+                    <span id="loading-words" class="loading__metric-value tabular-nums">--</span>
+                </div>
+            </div>
             <button id="loading-cancel-btn" type="button" class="btn secondary"
                 title="Cancel UI request.">Cancel</button>
         </div>

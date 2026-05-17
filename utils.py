@@ -12,6 +12,47 @@ import uuid
 from pathlib import Path
 from typing import Optional, Tuple, Dict, Any, Set, List
 from pydub import AudioSegment
+import shutil as _shutil
+
+def _find_ffmpeg() -> str | None:
+    """
+    Locate ffmpeg, checking PATH first then common install locations.
+    Returns the full path to ffmpeg.exe, or None if not found.
+    """
+    # 1. Already on PATH (works after a proper install + shell restart)
+    found = _shutil.which("ffmpeg")
+    if found:
+        return found
+
+    # 2. Common Windows install locations (winget, chocolatey, scoop, manual)
+    candidates = [
+        # winget / Gyan.FFmpeg — glob across all versions
+        r"C:\Users\{user}\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe",
+        r"C:\ProgramData\chocolatey\bin\ffmpeg.exe",
+        r"C:\ProgramData\scoop\apps\ffmpeg\current\bin\ffmpeg.exe",
+        r"C:\ffmpeg\bin\ffmpeg.exe",
+        r"C:\Program Files\ffmpeg\bin\ffmpeg.exe",
+    ]
+    import glob as _glob
+    user = os.environ.get("USERNAME", "*")
+    for pattern in candidates:
+        pattern = pattern.replace("{user}", user)
+        if pattern.endswith(".exe"):
+            if os.path.isfile(pattern):
+                return pattern
+        else:
+            # Directory pattern — find ffmpeg.exe somewhere inside
+            matches = _glob.glob(os.path.join(pattern, "**", "ffmpeg.exe"), recursive=True)
+            if matches:
+                return matches[0]
+    return None
+
+_ffmpeg_path = _find_ffmpeg()
+if _ffmpeg_path:
+    _ffprobe_path = _shutil.which("ffprobe") or _ffmpeg_path.replace("ffmpeg.exe", "ffprobe.exe")
+    AudioSegment.converter = _ffmpeg_path
+    AudioSegment.ffmpeg = _ffmpeg_path
+    AudioSegment.ffprobe = _ffprobe_path
 
 import numpy as np
 import soundfile as sf

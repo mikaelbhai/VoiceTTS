@@ -49,3 +49,13 @@ htmlcov/
 
 # Local-only scratch / notes (never committed)
 _local/
+
+# ROCm / embedded Python environments (machine-specific)
+venv-rocm/
+python_embedded/
+
+# Installer build artifacts (too large for git)
+installer/
+
+# Junk files
+nul
